@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Luxury QR Menu & WhatsApp Ordering</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            alabaster: '#FAF8F5',
+            card: '#FFFFFF',
+            goldline: '#E7DEC8',
+            gold: '#B8860B',
+            goldbright: '#C59B27',
+            espresso: '#181412',
+            stone: '#6E655F',
+            wa: '#15803D',
+            wahover: '#166534',
+            veg: '#15803D',
+            nonveg: '#B91C1C'
+          },
+          fontFamily: {
+            serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif']
+          },
+          boxShadow: {
+            luxury: '0 8px 28px -10px rgba(24, 20, 18, 0.08), 0 2px 6px -1px rgba(184, 134, 11, 0.06)',
+            bar: '0 -8px 24px -8px rgba(24, 20, 18, 0.08)'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      background-color: #FAF8F5;
+      color: #181412;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .gold-top-strip {
+      height: 3px;
+      background: linear-gradient(90deg, #9A6B06 0%, #D4AF37 50%, #9A6B06 100%);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .diet-mark {
+      width: 16px;
+      height: 16px;
+      border: 1.5px solid currentColor;
+      border-radius: 3px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: #FFFFFF;
+    }
+    .diet-mark::after {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background-color: currentColor;
+    }
+
+    @media print {
+      body { background: #FFFFFF !important; }
+      .no-print { display: none !important; }
+      .qr-print-grid {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 16px !important;
+      }
+      .qr-print-card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        border: 1px solid #D6C7A5 !important;
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-alabaster text-espresso font-sans min-h-screen flex flex-col">
+  <div class="gold-top-strip w-full no-print"></div>
+  <div id="app" class="flex-1 flex flex-col"></div>
+
+  <script>
+    const STORAGE_KEYS = {
+      MENU: 'qrmenu_luxury_menu_v1',
+      SETTINGS: 'qrmenu_luxury_settings_v1',
+      BIOMETRIC: 'qrmenu_luxury_webauthn_v1'
+    };
+
+    const CATEGORIES = ['Starters', 'Main Course', 'Roti & Rice', 'Drinks', 'Desserts'];
+    const DEFAULT_PIN = '1234';
+    const DEFAULT_MASTER_KEY = '8279732183';
+
+    const DEFAULT_SETTINGS = {
+      hotelName: 'Hotel Royal Spice',
+      whatsappNumber: '8279732183',
+      tableCount: 12,
+      pin: DEFAULT_PIN,
+      masterKey: DEFAULT_MASTER_KEY
+    };
+
+    const DEFAULT_MENU = [
+      {
+        id: 'dish-1',
+        name: 'Paneer Tikka Dry',
+        category: 'Starters',
+        price: 240,
+        isVeg: true,
+        inStock: true,
+        description: 'Char-grilled cottage cheese cubes marinated in hung curd, Kashmiri chili & ajwain.',
+        photo: ''
+      },
+      {
+        id: 'dish-2',
+        name: 'Chicken Malai Tikka',
+        category: 'Starters',
+        price: 290,
+        isVeg: false,
+        inStock: true,
+        description: 'Tender boneless chicken chunks in mild cream, cheese, white pepper & cardamom marinade.',
+        photo: ''
+      },
+      {
+        id: 'dish-3',
+        name: 'Crispy Corn Salt & Pepper',
+        category: 'Starters',
+        price: 180,
+        isVeg: true,
+        inStock: true,
+        description: 'Golden sweet corn kernels tossed with spring onion, crushed pepper & toasted garlic.',
+        photo: ''
+      },
+      {
+        id: 'dish-4',
+        name: 'Paneer Butter Masala',
+        category: 'Main Course',
+        price: 280,
+        isVeg: true,
+        inStock: true,
+        description: 'Soft paneer simmered in velvety tomato-cashew gravy finished with butter & kasuri methi.',
+        photo: ''
+      },
+      {
+        id: 'dish-5',
+        name: 'Butter Chicken Boneless',
+        category: 'Main Course',
+        price: 340,
+        isVeg: false,
+        inStock: true,
+        description: 'Roasted tandoori chicken simmered in rich spiced tomato gravy with cream & fenugreek.',
+        photo: ''
+      },
+      {
+        id: 'dish-6',
+        name: 'Dal Makhani',
+        category: 'Main Course',
+        price: 220,
+        isVeg: true,
+        inStock: true,
+        description: 'Slow-simmered black lentils enriched with churned butter, cream & aromatic spices.',
+        photo: ''
+      },
+      {
+        id: 'dish-7',
+        name: 'Butter Naan',
+        category: 'Roti & Rice',
+        price: 55,
+        isVeg: true,
+        inStock: true,
+        description: 'Soft leavened tandoor flatbread brushed generously with melted white butter.',
+        photo: ''
+      },
+      {
+        id: 'dish-8',
+        name: 'Jeera Basmati Rice',
+        category: 'Roti & Rice',
+        price: 140,
+        isVeg: true,
+        inStock: true,
+        description: 'Fragrant long-grain basmati rice tempered with roasted cumin seeds and pure ghee.',
+        photo: ''
+      },
+      {
+        id: 'dish-9',
+        name: 'Sweet Lassi',
+        category: 'Drinks',
+        price: 90,
+        isVeg: true,
+        inStock: true,
+        description: 'Chilled thick yogurt drink churned with sugar and a hint of green cardamom.',
+        photo: ''
+      },
+      {
+        id: 'dish-10',
+        name: 'Masala Lemonade',
+        category: 'Drinks',
+        price: 75,
+        isVeg: true,
+        inStock: true,
+        description: 'Freshly squeezed lime juice with roasted cumin, black salt, mint & chilled soda.',
+        photo: ''
+      },
+      {
+        id: 'dish-11',
+        name: 'Gulab Jamun (2 pcs)',
+        category: 'Desserts',
+        price: 110,
+        isVeg: true,
+        inStock: true,
+        description: 'Warm milk-solid dumplings soaked in saffron-cardamom sugar syrup.',
+        photo: ''
+      }
+    ];
+
+    function sanitizeDigits(val, fallback = '') {
+      const digits = String(val || '').replace(/\D+/g, '');
+      return digits || fallback;
+    }
+
+    function sanitizePin(val, fallback = DEFAULT_PIN) {
+      const digits = String(val || '').replace(/\D+/g, '').slice(0, 4);
+      return digits.length === 4 ? digits : fallback;
+    }
+
+    function sanitizeMasterKey(val, fallback = DEFAULT_MASTER_KEY) {
+      const digits = String(val || '').replace(/\D+/g, '').slice(0, 12);
+      return digits.length >= 4 ? digits : fallback;
+    }
+
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+        if (!raw) return { ...DEFAULT_SETTINGS };
+        const parsed = JSON.parse(raw);
+        return {
+          hotelName: (parsed.hotelName || DEFAULT_SETTINGS.hotelName).trim() || DEFAULT_SETTINGS.hotelName,
+          whatsappNumber: sanitizeDigits(parsed.whatsappNumber, DEFAULT_SETTINGS.whatsappNumber),
+          tableCount: Math.max(1, Math.min(200, parseInt(parsed.tableCount, 10) || DEFAULT_SETTINGS.tableCount)),
+          pin: sanitizePin(parsed.pin, DEFAULT_PIN),
+          masterKey: sanitizeMasterKey(parsed.masterKey, DEFAULT_MASTER_KEY)
+        };
+      } catch (e) {
+        return { ...DEFAULT_SETTINGS };
+      }
+    }
+
+    function saveSettings(next) {
+      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(next));
+    }
+
+    function loadMenu() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.MENU);
+        if (!raw) {
+          localStorage.setItem(STORAGE_KEYS.MENU, JSON.stringify(DEFAULT_MENU));
+          return [...DEFAULT_MENU];
+        }
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [...DEFAULT_MENU];
+        return parsed.map((item, idx) => ({
+          id: String(item.id || `dish-${idx + 1}-${Date.now()}`),
+          name: String(item.name || 'Untitled Dish').trim(),
+          category: CATEGORIES.includes(item.category) ? item.category : CATEGORIES[0],
+          price: Math.max(0, Number(item.price) || 0),
+          isVeg: Boolean(item.isVeg),
+          inStock: item.inStock !== false,
+          description: String(item.description || '').trim(),
+          photo: typeof item.photo === 'string' ? item.photo.trim() : ''
+        }));
+      } catch (e) {
+        return [...DEFAULT_MENU];
+      }
+    }
+
+    function saveMenu(items) {
+      localStorage.setItem(STORAGE_KEYS.MENU, JSON.stringify(items));
+    }
+
+    function loadBiometricCredential() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.BIOMETRIC);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function saveBiometricCredential(cred) {
+      if (cred) {
+        localStorage.setItem(STORAGE_KEYS.BIOMETRIC, JSON.stringify(cred));
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.BIOMETRIC);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str);
+    }
+
+    function formatINR(amount) {
+      const num = Number(amount) || 0;
+      return '₹' + num.toLocaleString('en-IN');
+    }
+
+    function formatWhatsAppPhone(numStr) {
+      const digits = sanitizeDigits(numStr, DEFAULT_SETTINGS.whatsappNumber);
+      if (digits.length === 10) return '91' + digits;
+      return digits;
+    }
+
+    function getUrlState() {
+      const params = new URLSearchParams(window.location.search);
+      const modeParam = (params.get('mode') || '').toLowerCase();
+      const rawTable = params.get('table');
+      const parsedTable = rawTable !== null ? parseInt(rawTable, 10) : NaN;
+      const lockedTable = Number.isInteger(parsedTable) && parsedTable > 0 ? parsedTable : null;
+      return {
+        isOwnerMode: modeParam === 'owner',
+        lockedTable
+      };
+    }
+
+    function getCustomerMenuUrl(tableNum = null) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('mode');
+      if (tableNum && Number(tableNum) > 0) {
+        url.searchParams.set('table', String(tableNum));
+      } else {
+        url.searchParams.delete('table');
+      }
+      return url.toString();
+    }
+
+    function getOwnerPortalUrl() {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('table');
+      url.searchParams.set('mode', 'owner');
+      return url.toString();
+    }
+
+    function navigateToMode(mode, tableNum = null) {
+      const url = new URL(window.location.href);
+      if (mode === 'owner') {
+        url.searchParams.delete('table');
+        url.searchParams.set('mode', 'owner');
+      } else {
+        url.searchParams.delete('mode');
+        if (tableNum && Number(tableNum) > 0) {
+          url.searchParams.set('table', String(tableNum));
+        } else {
+          url.searchParams.delete('table');
+        }
+      }
+      window.history.pushState({}, '', url.toString());
+      syncRouteAndRender();
+    }
+
+    function compressPhotoFile(file) {
+      return new Promise((resolve, reject) => {
+        if (!file || !file.type || !file.type.startsWith('image/')) {
+          reject(new Error('Please choose a valid image file (JPG, PNG, or WebP).'));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read the selected image file.'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Unsupported or corrupted image format.'));
+          img.onload = () => {
+            const maxDim = 420;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              if (width >= height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+
+            let quality = 0.78;
+            let dataUrl = canvas.toDataURL('image/jpeg', quality);
+            while (dataUrl.length > 380000 && quality > 0.35) {
+              quality -= 0.1;
+              dataUrl = canvas.toDataURL('image/jpeg', quality);
+            }
+            resolve(dataUrl);
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderDishPhoto(photo, name, sizeClass = 'w-20 h-20') {
+      const safePhoto = String(photo || '').trim();
+      if (!safePhoto) return '';
+      return `
+        <img
+          src="${escapeAttr(safePhoto)}"
+          alt="${escapeAttr(name)}"
+          class="${sizeClass} rounded-xl object-cover border border-goldline bg-alabaster shrink-0"
+          loading="lazy"
+          onerror="this.style.display='none'"
+        />
+      `;
+    }
+
+    function renderQrSvg(text, size = 148) {
+      const modules = 21;
+      const cell = size / modules;
+      let hash = 2166136261;
+      for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+
+      function isFinder(r, c) {
+        const boxes = [
+          [0, 0],
+          [0, modules - 7],
+          [modules - 7, 0]
+        ];
+        return boxes.some(([br, bc]) => {
+          const dr = r - br;
+          const dc = c - bc;
+          if (dr < 0 || dr >= 7 || dc < 0 || dc >= 7) return false;
+          if (dr === 0 || dr === 6 || dc === 0 || dc === 6) return true;
+          if (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4) return true;
+          return false;
+        });
+      }
+
+      function isFinderZone(r, c) {
+        return (
+          (r < 8 && c < 8) ||
+          (r < 8 && c >= modules - 8) ||
+          (r >= modules - 8 && c < 8)
+        );
+      }
+
+      let rects = '';
+      for (let r = 0; r < modules; r++) {
+        for (let c = 0; c < modules; c++) {
+          let dark = false;
+          if (isFinder(r, c)) {
+            dark = true;
+          } else if (!isFinderZone(r, c)) {
+            if (r === 6 || c === 6) {
+              dark = (r + c) % 2 === 0;
+            } else {
+              const seed = Math.imul(r * 73856093 ^ c * 19349663 ^ (hash >>> 0), 2654435761);
+              dark = ((seed >>> 0) % 100) < 46;
+            }
+          }
+          if (dark) {
+            const x = (c * cell).toFixed(2);
+            const y = (r * cell).toFixed(2);
+            const w = (cell + 0.35).toFixed(2);
+            rects += `<rect x="${x}" y="${y}" width="${w}" height="${w}" fill="#181412"/>`;
+          }
+        }
+      }
+
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Table QR Code" class="bg-card rounded-lg">
+          <rect width="${size}" height="${size}" fill="#FFFFFF"/>
+          ${rects}
+        </svg>
+      `;
+    }
+
+    const state = {
+      urlState: getUrlState(),
+      settings: loadSettings(),
+      menu: loadMenu(),
+      cart: {},
+      searchQuery: '',
+      selectedCategory: 'All',
+      vegOnly: false,
+      checkoutOpen: false,
+      customerName: '',
+      checkoutTable: '',
+      orderNotes: '',
+      checkoutError: '',
+      ownerUnlocked: false,
+      ownerTab: 'menu',
+      pinInput: '',
+      pinError: '',
+      forgotPinOpen: false,
+      masterKeyInput: '',
+      recoveryError: '',
+      biometricStatus: '',
+      biometricBusy: false,
+      dishModalOpen: false,
+      editingDishId: null,
+      dishForm: {
+        name: '',
+        category: CATEGORIES[0],
+        price: '',
+        isVeg: true,
+        inStock: true,
+        description: '',
+        photo: ''
+      },
+      dishPhotoError: '',
+      dishFormError: '',
+      settingsNotice: '',
+      copyNotice: ''
+    };
+
+    function initCheckoutTable() {
+      if (state.urlState.lockedTable) {
+        state.checkoutTable = String(state.urlState.lockedTable);
+      } else if (!state.checkoutTable) {
+        state.checkoutTable = '1';
+      }
+    }
+
+    function syncRouteAndRender() {
+      state.urlState = getUrlState();
+      initCheckoutTable();
+      if (!state.urlState.isOwnerMode) {
+        state.ownerUnlocked = false;
+        state.forgotPinOpen = false;
+        state.pinInput = '';
+        state.pinError = '';
+      }
+      render();
+    }
+
+    window.addEventListener('popstate', syncRouteAndRender);
+
+    function getCartItemsDetailed() {
+      const byId = new Map(state.menu.map(d => [d.id, d]));
+      const list = [];
+      for (const [id, qty] of Object.entries(state.cart)) {
+        const dish = byId.get(id);
+        if (dish && dish.inStock && qty > 0) {
+          list.push({
+            dish,
+            qty,
+            lineTotal: dish.price * qty
+          });
+        }
+      }
+      return list;
+    }
+
+    function getCartTotals() {
+      const items = getCartItemsDetailed();
+      const count = items.reduce((sum, entry) => sum + entry.qty, 0);
+      const total = items.reduce((sum, entry) => sum + entry.lineTotal, 0);
+      return { items, count, total };
+    }
+
+    function updateCartQty(dishId, delta) {
+      const dish = state.menu.find(d => d.id === dishId);
+      if (!dish || !dish.inStock) return;
+      const current = state.cart[dishId] || 0;
+      const nextQty = Math.max(0, current + delta);
+      if (nextQty === 0) {
+        delete state.cart[dishId];
+      } else {
+        state.cart[dishId] = nextQty;
+      }
+      render();
+    }
+
+    function buildWhatsAppOrderMessage() {
+      const { items, total } = getCartTotals();
+      const tableDisplay = state.urlState.lockedTable
+        ? `Table ${state.urlState.lockedTable}`
+        : (state.checkoutTable.trim() ? `Table ${state.checkoutTable.trim()}` : 'Takeaway / Counter');
+      const custName = state.customerName.trim();
+      const notes = state.orderNotes.trim();
+
+      const lines = [
+        `*New Order — ${state.settings.hotelName}*`,
+        `Table: ${tableDisplay}`,
+        `Customer: ${custName}`,
+        '',
+        '*Order Items:*'
+      ];
+
+      items.forEach(({ dish, qty, lineTotal }) => {
+        const tag = dish.isVeg ? '[Veg]' : '[Non-Veg]';
+        lines.push(`• ${qty}x ${dish.name} ${tag} — ₹${lineTotal}`);
+      });
+
+      lines.push('');
+      lines.push(`*Total Amount: ₹${total}*`);
+
+      if (notes) {
+        lines.push(`Notes: ${notes}`);
+      }
+
+      return lines.join('\n');
+    }
+
+    function handleSendWhatsAppOrder(e) {
+      e.preventDefault();
+      const { items } = getCartTotals();
+      if (items.length === 0) {
+        state.checkoutError = 'Your cart is empty. Add at least one dish first.';
+        render();
+        return;
+      }
+      if (!state.customerName.trim()) {
+        state.checkoutError = 'Please enter your name before sending the order.';
+     
